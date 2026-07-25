@@ -165,8 +165,8 @@ with st.sidebar:
     st.markdown("### ⚙️ Preferencias de Búsqueda y Voz")
     usar_exa = st.checkbox("Habilitar Búsqueda Web (Exa API)", value=True, 
                            help="Activa la búsqueda en tiempo real de normativas/RNDs en dominios de Bolivia.")
-    usar_voz = st.checkbox("Habilitar Lectura de Respuestas (Voice)", value=False,
-                           help="Generar audio usando ElevenLabs al recibir la respuesta.")
+    usar_voz = st.checkbox("🔊 Activar respuesta de voz", value=False,
+                           help="Generar audio usando ElevenLabs al recibir la respuesta (útil durante el pitch).")
 
     st.markdown("---")
 
@@ -325,14 +325,12 @@ if query:
             audio_data = None
             if usar_voz and os.getenv("ELEVENLABS_API_KEY"):
                 status_placeholder.markdown("🎙️ *Sintetizando audio con ElevenLabs...*")
-                # Limpiar texto de markdown simple para una mejor síntesis
-                clean_text = answer_text.replace("**", "").replace("#", "").replace("- ", "")[:600] # Limitar a los primeros 600 caracteres para evitar consumo excesivo
-                voice_res = generate_voice(clean_text)
+                voice_res = generate_voice(answer_text)
                 if voice_res["status"] == "success":
                     audio_data = voice_res["audio_bytes"]
                     st.audio(audio_data, format="audio/mp3")
                 else:
-                    st.warning(f"No se pudo generar audio: {voice_res['message']}")
+                    st.warning(f"Audio no disponible: {voice_res['message']}")
                 status_placeholder.empty()
                 
             # Agregar el mensaje al historial
