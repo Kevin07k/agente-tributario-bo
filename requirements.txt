@@ -11,3 +11,4 @@ exa-py>=1.0.7
 elevenlabs>=1.0.0
 mcp>=0.1.0
 requests>=2.31.0
+torchvision>=0.18.0
