@@ -13,7 +13,7 @@ En Bolivia, entender la normativa tributaria (Ley 843, Código Tributario Ley 24
 ## 🛠️ Stack Tecnológico Planificado
 * **Lenguaje:** Python
 * **Ingesta / Parsing:** PyPDF / LangChain / FAISS (guardado localmente en `./vector_db`)
-* **Modelo LLM:** OpenAI API / Anthropic API (vía variables de entorno)
+* **Modelo LLM:** Groq API (Llama 3.1) predeterminado por velocidad, OpenAI/Anthropic como alternativas (vía variables de entorno)
 * **Protocolo de Contexto:** MCP (Model Context Protocol) para exponer la herramienta de consulta RAG
 * **Integraciones de APIs:** Exa API (búsqueda web semántica en tiempo real) y ElevenLabs API (síntesis de voz para las respuestas)
 * **Frontend:** Streamlit (`app.py` ejecutándose en `localhost:8501`)

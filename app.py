@@ -108,9 +108,11 @@ if "messages" not in st.session_state:
 
 # Sidebar - Configuración y Control
 with st.sidebar:
-    # Mostrar logo generado
-    if os.path.exists("logo.png"):
-        st.image("logo.png", use_container_width=True)
+    # Mostrar logo generado (ruta absoluta segura)
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    logo_path = os.path.join(base_dir, "logo.png")
+    if os.path.exists(logo_path):
+        st.image(logo_path, use_container_width=True)
     else:
         st.markdown("<h1 style='text-align: center; color: #fbbf24;'>⚖️</h1>", unsafe_allow_html=True)
         
