@@ -1,0 +1,18 @@
+# Archivos de entorno y credenciales (SECRETS)
+.env
+*.env
+!.env.example
+
+# Entornos virtuales de Python
+.venv/
+venv/
+env/
+
+# Caché de Python
+__pycache__/
+*.pyc
+
+# Archivos de sistema y editores
+.DS_Store
+.vscode/
+.idea/
