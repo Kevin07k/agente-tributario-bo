@@ -27,13 +27,17 @@ def ingest_documents():
         return {"status": "warning", "message": f"No se encontraron archivos PDF en la carpeta {DOCUMENTOS_DIR}."}
 
     # Cargar PDFs
+    print("📖 Extrayendo texto de los archivos PDF (esto puede tomar 1 a 2 minutos)...")
     loader = PyPDFDirectoryLoader(DOCUMENTOS_DIR)
     docs = loader.load()
     
     if not docs:
         return {"status": "warning", "message": "No se pudo extraer texto de los PDFs encontrados."}
 
+    print(f"📄 Se cargaron {len(docs)} páginas en total.")
+
     # Dividir el texto en chunks
+    print("✂️ Dividiendo texto en fragmentos (chunks)...")
     text_splitter = RecursiveCharacterTextSplitter(
         chunk_size=1000,
         chunk_overlap=200,
@@ -41,8 +45,10 @@ def ingest_documents():
         add_start_index=True,
     )
     chunks = text_splitter.split_documents(docs)
+    print(f"🧩 Se crearon {len(chunks)} fragmentos de texto.")
 
     # Crear e Indexar en FAISS
+    print("🧠 Calculando embeddings vectoriales y guardando en FAISS (procesando en CPU)...")
     vector_store = FAISS.from_documents(chunks, embeddings)
     vector_store.save_local(VECTOR_DB_DIR)
 
