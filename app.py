@@ -10,7 +10,7 @@ load_dotenv()
 # Importar funciones de los módulos internos
 from src.rag import query_rag, load_vectorstore, ingest_documents
 from src.web_search import search_bolivian_laws
-from src.voice import generate_voice
+from src.voice import generate_voice, limpiar_texto_para_voz
 
 # Configuración inicial de la página
 st.set_page_config(
@@ -105,6 +105,10 @@ st.markdown("""
 # Inicializar estados de sesión para el Chat
 if "messages" not in st.session_state:
     st.session_state.messages = []
+if "modo_busqueda" not in st.session_state:
+    st.session_state.modo_busqueda = "🏠 Solo Local (PDFs)"
+if "activar_voz" not in st.session_state:
+    st.session_state.activar_voz = False
 
 # Sidebar - Configuración y Control
 with st.sidebar:
@@ -118,7 +122,7 @@ with st.sidebar:
         
     st.markdown("<h2 style='text-align: center; color: #fbbf24;'>Panel de Control</h2>", unsafe_allow_html=True)
     
-    st.markdown("---")
+    st.divider()
     
     # Configuración manual de API Keys en caliente si no están en .env
     st.markdown("### 🔑 Credenciales (API Keys)")
@@ -159,16 +163,7 @@ with st.sidebar:
         st.session_state["elevenlabs_key"] = input_elevenlabs
         os.environ["ELEVENLABS_API_KEY"] = input_elevenlabs
 
-    st.markdown("---")
-
-    # Configuración de Búsqueda y Voz
-    st.markdown("### ⚙️ Preferencias de Búsqueda y Voz")
-    usar_exa = st.checkbox("Habilitar Búsqueda Web (Exa API)", value=True, 
-                           help="Activa la búsqueda en tiempo real de normativas/RNDs en dominios de Bolivia.")
-    usar_voz = st.checkbox("🔊 Activar respuesta de voz", value=False,
-                           help="Generar audio usando ElevenLabs al recibir la respuesta (útil durante el pitch).")
-
-    st.markdown("---")
+    st.divider()
 
     # Estado de la BD Vectorial Local
     st.markdown("### 📂 Base de Datos Vectorial Local")
@@ -192,6 +187,25 @@ with st.sidebar:
                 st.error(res["message"])
                 
     st.caption("Coloca los PDFs de leyes en `./documentos/` y presiona el botón para indexarlos.")
+
+    st.divider()
+    st.markdown("### ⚙️ Configuración de Consulta")
+    
+    # Selector de Modo de Búsqueda (Sin delay, directo a session_state)
+    modo_seleccionado = st.radio(
+        "Modo de Búsqueda:",
+        ["🏠 Solo Local (PDFs)", "🌐 Búsqueda Híbrida (Web)"],
+        index=0,
+        key="radio_modo_sidebar"
+    )
+    st.session_state.modo_busqueda = modo_seleccionado
+
+    # Toggle de Voz de ElevenLabs
+    st.session_state.activar_voz = st.toggle(
+        "🔊 Respuesta por Voz",
+        value=st.session_state.get("activar_voz", False),
+        key="toggle_voz_sidebar"
+    )
 
 # Layout Principal de la App
 col1, col2 = st.columns([0.15, 0.85])
@@ -219,6 +233,7 @@ for msg in st.session_state.messages:
             st.markdown("**Fuentes Web en tiempo real:**")
             badges_web = "".join([f"<a href='{src['url']}' target='_blank' style='text-decoration:none;'><span class='source-badge-web'>🌐 {src['title']}</span></a>" for src in msg["web_sources"]])
             st.markdown(badges_web, unsafe_allow_html=True)
+
         # Si tiene audio
         if "audio" in msg and msg["audio"]:
             st.audio(msg["audio"], format="audio/mp3")
@@ -246,6 +261,10 @@ if click_pregunta:
 
 # Procesar Entrada del Usuario
 if query:
+    # Variables de estado actual para la lógica
+    usar_exa = (st.session_state.modo_busqueda == "🌐 Búsqueda Híbrida (Web)")
+    usar_voz = st.session_state.activar_voz
+
     # Agregar mensaje del usuario a la pantalla
     st.session_state.messages.append({"role": "user", "content": query})
     with st.chat_message("user"):
@@ -259,18 +278,28 @@ if query:
         # 1. Recuperar contexto local (RAG)
         local_context = []
         sources = []
+        confianza_alta_local = False
         if db_cargada:
             status_placeholder.markdown("🔍 *Consultando base de datos local de leyes...*")
-            local_results = query_rag(query, k=3)
-            for res in local_results:
+            local_results = query_rag(query, k=8)
+            context_list = local_results.get("contexto_local", [])
+            confianza_alta_local = local_results.get("confianza_alta", False)
+            
+            for res in context_list:
                 local_context.append(res["content"])
                 if res["source"] not in sources:
                     sources.append(res["source"])
                     
+            if confianza_alta_local:
+                st.markdown("<span style='background-color:#4CAF50; color:white; padding:2px 8px; border-radius:12px; font-size:12px;'>⚡ Respuesta 100% Local</span>", unsafe_allow_html=True)
+            elif usar_exa and os.getenv("EXA_API_KEY"):
+                st.markdown("<span style='background-color:#f44336; color:white; padding:2px 8px; border-radius:12px; font-size:12px;'>🌐 Fallback Web Activado</span>", unsafe_allow_html=True)
+                    
         # 2. Recuperar contexto de la web (Exa)
         web_context = []
         web_sources = []
-        if usar_exa and os.getenv("EXA_API_KEY"):
+        # Solo busca en la web si la confianza local es baja y la búsqueda web está habilitada
+        if usar_exa and os.getenv("EXA_API_KEY") and not confianza_alta_local:
             status_placeholder.markdown("🌐 *Buscando normativas y RNDs vigentes en internet con Exa...*")
             web_res = search_bolivian_laws(query, num_results=3)
             if web_res["status"] == "success":
@@ -284,21 +313,34 @@ if query:
         prompt_context_local = "\n\n---\n\n".join(local_context) if local_context else "No hay documentos locales indexados."
         prompt_context_web = "\n\n---\n\n".join(web_context) if web_context else "No se obtuvieron resultados web."
         
-        system_instructions = (
+        base_instructions = (
             "Eres un Asistente de IA experto en leyes y tributación boliviana (Servicio de Impuestos Nacionales - SIN).\n"
             "Tu objetivo es explicar la normativa de manera clara, pedagógica y precisa en español.\n"
             "Usa un tono formal, profesional y servicial boliviano.\n"
             "Debes estructurar tus respuestas con viñetas, títulos y negritas para facilitar la lectura.\n\n"
             "INSTRUCCIONES CLAVE:\n"
             "1. Cita explícitamente los documentos y artículos o RNDs donde se sustenta tu respuesta.\n"
-            "2. Diferencia claramente entre la información de los Documentos Locales y la información obtenida de la Búsqueda Web.\n"
-            "3. Si un tema no está respaldado en los contextos proveídos, adviértele amablemente al usuario.\n"
-            "4. Nunca inventes artículos, leyes ni resoluciones de normativa de directorio (RND).\n\n"
-            "CONTEXTO LOCAL (PDFs del SIN):\n"
-            f"{prompt_context_local}\n\n"
-            "CONTEXTO WEB EN TIEMPO REAL (Exa):\n"
-            f"{prompt_context_web}"
+            "2. Nunca inventes artículos, leyes ni resoluciones de normativa de directorio (RND).\n"
         )
+        
+        if usar_exa:
+            base_instructions += (
+                "3. Diferencia claramente entre la información de los Documentos Locales y la información obtenida de la Búsqueda Web.\n"
+                "4. Si un tema no está respaldado en los contextos proveídos, adviértele amablemente al usuario.\n\n"
+                "CONTEXTO LOCAL (PDFs del SIN):\n"
+                f"{prompt_context_local}\n\n"
+                "CONTEXTO WEB EN TIEMPO REAL (Exa):\n"
+                f"{prompt_context_web}"
+            )
+        else:
+            base_instructions += (
+                "3. Responde utilizando la información legal de los documentos locales adjuntos. Si la información sobre un porcentaje o alícuota general (como el 13% del IVA en Bolivia) es un conocimiento jurídico estándar universal de la Ley 843 y se infiere del contexto, proporciónalo con precisión citando los fragmentos disponibles.\n"
+                "4. Si un tema no está respaldado por el contexto, indícalo claramente.\n\n"
+                "CONTEXTO LOCAL (PDFs del SIN):\n"
+                f"{prompt_context_local}\n"
+            )
+            
+        system_instructions = base_instructions
         
         # Llamar a Groq API (Llama-3)
         try:
@@ -325,7 +367,8 @@ if query:
             audio_data = None
             if usar_voz and os.getenv("ELEVENLABS_API_KEY"):
                 status_placeholder.markdown("🎙️ *Sintetizando audio con ElevenLabs...*")
-                voice_res = generate_voice(answer_text)
+                texto_limpio = limpiar_texto_para_voz(answer_text)
+                voice_res = generate_voice(texto_limpio)
                 if voice_res["status"] == "success":
                     audio_data = voice_res["audio_bytes"]
                     st.audio(audio_data, format="audio/mp3")
@@ -339,7 +382,8 @@ if query:
                 "content": answer_text,
                 "sources": sources,
                 "web_sources": web_sources,
-                "audio": audio_data
+                "audio": audio_data,
+                "show_hybrid_suggestion": not usar_exa
             }
             st.session_state.messages.append(new_message)
             

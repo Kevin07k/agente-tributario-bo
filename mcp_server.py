@@ -17,7 +17,9 @@ def consultar_normativa_local(query: str) -> str:
     Usa RAG local para responder basándose en los PDFs del directorio 'documentos/'.
     """
     try:
-        results = query_rag(query, k=3)
+        rag_response = query_rag(query, k=3)
+        results = rag_response.get("contexto_local", [])
+        
         if not results:
             return "No se encontraron resultados en la base de datos local. Por favor, asegúrate de haber colocado PDFs en 'documentos/' y haber ejecutado 'python ingest.py' para indexar."
         

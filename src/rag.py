@@ -75,14 +75,27 @@ def load_vectorstore():
             return None
     return None
 
-def query_rag(query, k=4):
+def evaluar_relevancia_local(results, threshold=1.65) -> bool:
+    """
+    Determina si los resultados encontrados en FAISS son suficientemente relevantes.
+    Con distancia L2 (por defecto en FAISS de LangChain), un score más bajo es mejor.
+    Si al menos 2 fragmentos tienen un score MENOR al threshold, 
+    se considera de alta confianza (para cubrir preguntas compuestas).
+    """
+    if not results:
+        return False
+    # Contar cuántos resultados son relevantes
+    validos = sum(1 for res in results if res["score"] < threshold)
+    return validos >= 2
+
+def query_rag(query, k=8):
     """
     Realiza una consulta a la base de datos vectorial local.
-    Retorna una lista de resultados con contenido y metadatos del archivo de origen.
+    Retorna un diccionario con el contexto local y un indicador de confianza.
     """
     vector_store = load_vectorstore()
     if not vector_store:
-        return []
+        return {"contexto_local": [], "confianza_alta": False}
 
     # Búsqueda de similitud con puntuación
     results_with_scores = vector_store.similarity_search_with_score(query, k=k)
@@ -99,4 +112,9 @@ def query_rag(query, k=4):
             "score": float(score)
         })
         
-    return formatted_results
+    confianza = evaluar_relevancia_local(formatted_results, threshold=1.65)
+        
+    return {
+        "contexto_local": formatted_results,
+        "confianza_alta": confianza
+    }
